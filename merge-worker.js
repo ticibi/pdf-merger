@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts('./vendor/pdf-lib.min.js');
+importScripts('./pdf-lib.min.js');
 
 const MAX_PAGES = 500;
 const MAX_IMAGE_PIXELS = 16_000_000;
