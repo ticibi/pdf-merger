@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PDF Merger</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -169,7 +168,7 @@
         <div class="subtitle">Runs entirely in your browser — files never leave your device</div>
 
         <div class="dropzone" id="dropzone">
-            Drag PDF / PNG / JPEG files here, or use the picker below
+            Drag PDF / PNG / JPEG files here, or use the picker below (10 files, 50 MB total)
             <input type="file" id="pdfInput" accept="application/pdf,image/png,image/jpeg" multiple>
         </div>
 
@@ -179,8 +178,9 @@
         <div class="btn-row">
             <button id="mergeBtn" disabled>Merge & Download</button>
             <button id="clearBtn" class="secondary" disabled>Clear All</button>
+            <button id="cancelBtn" class="secondary" hidden>Cancel Merge</button>
         </div>
-        <div id="status"></div>
+        <div id="status" role="status"></div>
     </div>
 
     <script>
@@ -191,13 +191,23 @@
         const fileList = document.getElementById('fileList');
         const summary = document.getElementById('summary');
         const dropzone = document.getElementById('dropzone');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const MAX_FILES = 10;
+        const MAX_INPUT_BYTES = 50 * 1024 * 1024;
+        const MERGE_TIMEOUT_MS = 30_000;
+        let addingFiles = false;
+        let activeMerge = null;
+
+        function isBusy() {
+            return addingFiles || activeMerge !== null;
+        }
 
         // Each entry: { file, id, kind: 'pdf'|'image'|'unknown' }
         let items = [];
         let idCounter = 0;
 
-        const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46]; // %PDF
-        const PNG_MAGIC = [0x89, 0x50, 0x4E, 0x47];
+        const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2D]; // %PDF-
+        const PNG_MAGIC = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
         const JPG_MAGIC = [0xFF, 0xD8, 0xFF];
 
         function setStatus(msg, kind) {
@@ -225,26 +235,52 @@
         }
 
         async function addFiles(fileArray) {
-            let skippedDup = 0;
-            let skippedType = 0;
-            for (const file of fileArray) {
-                if (isDuplicate(file)) { skippedDup++; continue; }
-                const type = await sniffType(file);
-                if (type === 'unknown') { skippedType++; continue; }
-                items.push({
-                    file,
-                    id: 'f' + (idCounter++),
-                    kind: (type === 'pdf') ? 'pdf' : 'image',
-                    format: type
-                });
-            }
-            renderList();
+            if (isBusy()) return;
+            addingFiles = true;
             updateButtons();
+            let totalBytes = items.reduce((sum, item) => sum + item.file.size, 0);
+            const skipped = { count: 0, size: 0, duplicate: 0, unreadable: 0 };
 
-            const notes = [];
-            if (skippedDup) notes.push(`${skippedDup} duplicate${skippedDup > 1 ? 's' : ''} skipped`);
-            if (skippedType) notes.push(`${skippedType} unsupported file${skippedType > 1 ? 's' : ''} skipped (not a PDF/PNG/JPEG)`);
-            setStatus(notes.join(' · '), notes.length ? 'error' : '');
+            try {
+                for (const file of fileArray) {
+                    if (items.length >= MAX_FILES) {
+                        skipped.count++;
+                        continue;
+                    }
+                    if (isDuplicate(file)) {
+                        skipped.duplicate++;
+                        continue;
+                    }
+                    if (totalBytes + file.size > MAX_INPUT_BYTES) {
+                        skipped.size++;
+                        continue;
+                    }
+
+                    let format;
+                    try {
+                        format = await sniffType(file);
+                    } catch {
+                        format = 'unknown';
+                    }
+                    if (format === 'unknown') {
+                        skipped.unreadable++;
+                        continue;
+                    }
+                    items.push({ file, format, id: 'f' + idCounter++,
+                        kind: format === 'pdf' ? 'pdf' : 'image' });
+                    totalBytes += file.size;
+                }
+                const notes = [];
+                if (skipped.count) notes.push(skipped.count + ' over the 10-file limit');
+                if (skipped.size) notes.push(skipped.size + ' over the 50 MB total limit');
+                if (skipped.duplicate) notes.push(skipped.duplicate + ' duplicate');
+                if (skipped.unreadable) notes.push(skipped.unreadable + ' unsupported or unreadable');
+                setStatus(notes.length ? 'Skipped: ' + notes.join(' · ') : '', notes.length ? 'error' : '');
+            } finally {
+                addingFiles = false;
+                renderList();
+                updateButtons();
+            }
         }
 
         function renderList() {
@@ -295,21 +331,29 @@
         }
 
         function removeItem(id) {
+            if (isBusy()) return;
             items = items.filter(it => it.id !== id);
             renderList();
             updateButtons();
         }
 
         function updateButtons() {
-            // Allow merging with 1 item too (e.g. converting a single image to PDF)
-            mergeBtn.disabled = items.length < 1;
-            clearBtn.disabled = items.length < 1;
+            const busy = isBusy();
+            mergeBtn.disabled = busy || items.length === 0;
+            clearBtn.disabled = busy || items.length === 0;
+            pdfInput.disabled = busy;
+            cancelBtn.hidden = activeMerge === null;
+            for (const row of fileList.children) {
+                row.draggable = !busy;
+                row.querySelector('.remove-btn').disabled = busy;
+            }
         }
 
         function addDragAndDropListeners() {
             const rows = fileList.querySelectorAll('.file-item');
             rows.forEach(row => {
                 row.addEventListener('dragstart', (e) => {
+                    if (isBusy()) { e.preventDefault(); return; }
                     row.classList.add('dragging');
                     e.dataTransfer.setData('text/plain', row.dataset.id);
                     e.dataTransfer.effectAllowed = 'move';
@@ -328,6 +372,7 @@
                 row.addEventListener('drop', (e) => {
                     e.preventDefault();
                     row.classList.remove('drop-target');
+                    if (isBusy()) return;
                     const fromId = e.dataTransfer.getData('text/plain');
                     const toId = row.dataset.id;
                     if (fromId === toId) return;
@@ -366,98 +411,77 @@
         });
 
         clearBtn.addEventListener('click', () => {
+            if (isBusy()) return;
             items = [];
             renderList();
             updateButtons();
             setStatus('', '');
         });
 
-        async function imageToPdfPage(mergedPdf, item) {
-            const bytes = await item.file.arrayBuffer();
-            const embedded = item.format === 'png'
-                ? await mergedPdf.embedPng(bytes)
-                : await mergedPdf.embedJpg(bytes);
-
-            // Fit image onto a standard Letter-ish page, preserving aspect ratio,
-            // with a small margin; page grows to match image if it's larger.
-            const maxW = 612, maxH = 792; // US Letter at 72dpi
-            const margin = 24;
-            const availW = maxW - margin * 2;
-            const availH = maxH - margin * 2;
-
-            const scale = Math.min(availW / embedded.width, availH / embedded.height, 1);
-            const drawW = embedded.width * scale;
-            const drawH = embedded.height * scale;
-
-            const page = mergedPdf.addPage([maxW, maxH]);
-            page.drawImage(embedded, {
-                x: (maxW - drawW) / 2,
-                y: (maxH - drawH) / 2,
-                width: drawW,
-                height: drawH,
-            });
+        function finishMerge(job) {
+            if (activeMerge !== job) return false;
+            clearTimeout(job.timeout);
+            job.worker.terminate();
+            activeMerge = null;
+            updateButtons();
+            return true;
         }
 
-        mergeBtn.addEventListener('click', async () => {
-            if (items.length < 1) return;
-
-            mergeBtn.disabled = true;
-            clearBtn.disabled = true;
-            setStatus('Merging…', '');
-
-            const failed = [];
-            let succeeded = 0;
-
+        function downloadPdf(pdfBytes) {
+            const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'merged.pdf';
+            document.body.appendChild(link);
             try {
-                const mergedPdf = await PDFLib.PDFDocument.create();
-
-                for (const item of items) {
-                    try {
-                        if (item.kind === 'pdf') {
-                            const arrayBuffer = await item.file.arrayBuffer();
-                            const srcPdf = await PDFLib.PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-                            if (srcPdf.isEncrypted) {
-                                throw new Error('password-protected, cannot read pages');
-                            }
-                            const copiedPages = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
-                            copiedPages.forEach((page) => mergedPdf.addPage(page));
-                        } else {
-                            await imageToPdfPage(mergedPdf, item);
-                        }
-                        succeeded++;
-                    } catch (err) {
-                        console.error(`Failed to process ${item.file.name}:`, err);
-                        failed.push(item.file.name);
-                    }
-                }
-
-                if (succeeded === 0) {
-                    setStatus('All files failed to process. Nothing was merged.', 'error');
-                    return;
-                }
-
-                const pdfBytes = await mergedPdf.save();
-                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-                const url = URL.createObjectURL(blob);
-
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = 'merged.pdf';
-                document.body.appendChild(link);
                 link.click();
-                link.remove();
-                URL.revokeObjectURL(url);
-
-                if (failed.length) {
-                    setStatus(`Merged ${succeeded} file${succeeded > 1 ? 's' : ''}. Skipped (unreadable): ${failed.join(', ')}`, 'error');
-                } else {
-                    setStatus(`Merged ${succeeded} file${succeeded > 1 ? 's' : ''} successfully.`, 'ok');
-                }
-            } catch (error) {
-                console.error('Fatal error merging PDFs:', error);
-                setStatus('Something went wrong while merging. Please try again.', 'error');
             } finally {
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }
+        }
+
+        cancelBtn.addEventListener('click', () => {
+            if (activeMerge && finishMerge(activeMerge)) setStatus('Merge cancelled.', '');
+        });
+
+        mergeBtn.addEventListener('click', () => {
+            if (isBusy() || items.length === 0) return;
+            let job;
+            try {
+                const worker = new Worker('./merge-worker.js');
+                job = { worker, timeout: null };
+                activeMerge = job;
                 updateButtons();
+                setStatus('Merging…', '');
+
+                worker.addEventListener('message', ({ data }) => {
+                    if (!finishMerge(job)) return;
+                    if (data.error) {
+                        setStatus(data.error, 'error');
+                        return;
+                    }
+                    try {
+                        downloadPdf(data.bytes);
+                        const message = 'Merged ' + data.succeeded + ' file(s).';
+                        setStatus(data.failed.length ? message + ' Skipped: ' + data.failed.join(' · ') : message,
+                            data.failed.length ? 'error' : 'ok');
+                    } catch {
+                        setStatus('Could not download the merged PDF.', 'error');
+                    }
+                });
+                worker.addEventListener('error', () => {
+                    if (finishMerge(job)) setStatus('The merge worker could not run. Reload and try again.', 'error');
+                });
+                job.timeout = setTimeout(() => {
+                    if (finishMerge(job)) setStatus('Merge timed out. Try a smaller batch or simpler files.', 'error');
+                }, MERGE_TIMEOUT_MS);
+
+                worker.postMessage(items.map(({ file, format }) => ({ file, format })));
+            } catch {
+                if (job) finishMerge(job);
+                setStatus('Could not start the merge. Open the app through GitHub Pages or a local web server.', 'error');
             }
         });
     </script>
