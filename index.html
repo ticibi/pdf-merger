@@ -8,37 +8,49 @@
         :root {
             color-scheme: dark;
             font-family: "Segoe UI", system-ui, sans-serif;
-            background: #10111a;
+            background: #171123;
             color: #f7f6fc;
             --muted: #b0afc5;
             --line: #333449;
-            --accent: #c2b6ff;
+            --accent: #ffbc8b;
         }
         * { box-sizing: border-box; }
         [hidden] { display: none !important; }
         body {
             min-height: 100vh;
             margin: 0;
-            background: radial-gradient(ellipse at 50% 0%, #27233e, transparent 45rem);
+            background:
+                radial-gradient(ellipse at 82% 2%, #9e3b6b70, transparent 36rem),
+                radial-gradient(ellipse at 10% 30%, #343b7366, transparent 40rem),
+                #171123;
             padding: clamp(24px, 7vw, 84px) 16px 40px;
         }
         .container { width: min(100%, 680px); margin: auto; }
         header { margin: 0 0 26px; }
         h1 {
-            font-size: clamp(2.3rem, 7vw, 3.5rem);
+            font-size: clamp(3rem, 10vw, 6rem);
+            font-weight: 850;
             line-height: 1.05;
             letter-spacing: -.055em;
             margin: 0 0 12px;
+            color: #ffd2a4;
+            background: linear-gradient(100deg, #ffd2a4, #ff9cbf 48%, #c9b5ff 88%);
+            background-clip: text;
+            color: transparent;
+            animation: arrive .35s ease-out both;
         }
         p { margin: 0; }
         .subtitle, .hint, #summary { color: var(--muted); }
         .subtitle { font-size: 1rem; line-height: 1.55; }
+        .subtitle a { color: var(--accent); text-underline-offset: .18em; }
+        .subtitle a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
         .workspace {
-            background: #191a27;
+            background: #21192c;
             border: 1px solid var(--line);
             box-shadow: 0 24px 80px #08081180;
             border-radius: 24px;
             padding: clamp(16px, 4vw, 28px);
+            animation: arrive .45s .06s ease-out both;
         }
         .dropzone {
             display: grid;
@@ -47,11 +59,12 @@
             padding: 28px 14px;
             border: 1px dashed #676082;
             border-radius: 16px;
-            background: #211f32;
+            background: linear-gradient(135deg, #322540, #282438);
             text-align: center;
             transition: background-color .15s, border-color .15s;
         }
         .dropzone.dragover { border-color: var(--accent); background: #362e50; }
+        .dropzone.dragover .upload-icon { animation: lift .55s ease-in-out alternate infinite; }
         .dropzone[aria-disabled="true"] { opacity: .7; }
         .upload-icon {
             display: grid;
@@ -59,7 +72,7 @@
             width: 42px;
             height: 42px;
             border-radius: 12px;
-            background: #36304b;
+            background: #55324e;
             color: var(--accent);
             font-size: 1.45rem;
             line-height: 1;
@@ -74,10 +87,10 @@
             padding: 10px 15px;
             min-height: 44px;
             cursor: pointer;
-            background: var(--accent);
+            background: linear-gradient(105deg, #ffcb95, #ff9ebf);
             color: #1c1534;
         }
-        button:hover:not(:disabled) { background: #d7ceff; }
+        button:hover:not(:disabled) { background: #ffd3b8; }
         button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
         button:disabled { opacity: .45; cursor: default; }
         button.secondary, button.row-control {
@@ -99,7 +112,19 @@
         }
         h2 { margin: 0; font-size: .98rem; }
         .empty { padding: 12px 0; }
-        #fileList { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; }
+        #fileList { position: relative; display: grid; gap: 6px; margin: 8px 0 0; padding: 0; }
+        #fileList.reorder-preview::before {
+            content: "";
+            position: absolute;
+            box-sizing: border-box;
+            inset-inline: 0;
+            top: var(--slot-top);
+            height: var(--slot-height);
+            border: 1px dashed #ee91ba;
+            border-radius: 11px;
+            background: #ee91ba12;
+            pointer-events: none;
+        }
         .file-item {
             display: flex;
             align-items: center;
@@ -111,8 +136,11 @@
             background: #202132;
         }
         .file-item[draggable="true"] { cursor: grab; }
-        .file-item.dragging { opacity: .45; }
-        .file-item.drop-target { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .file-item {
+            transform: translateY(var(--row-shift, 0px));
+            transition: transform .23s cubic-bezier(.2, .8, .3, 1.18);
+        }
+        .file-item.dragging { opacity: 0; }
         .file-info { flex: 1; display: grid; min-width: 0; gap: 2px; }
         .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
         .file-meta { font-size: .75rem; color: var(--muted); }
@@ -147,13 +175,39 @@
         #status:not(:empty) { margin-top: 14px; }
         #status.error { color: #ffb9bd; }
         #status.ok { color: #a9edc6; }
+        .toast {
+            position: fixed;
+            z-index: 1;
+            right: max(16px, env(safe-area-inset-right));
+            bottom: max(16px, env(safe-area-inset-bottom));
+            width: min(380px, calc(100% - 32px));
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 14px;
+            border: 1px solid #b77464;
+            border-radius: 14px;
+            background: #342437;
+            box-shadow: 0 12px 44px #080811b0;
+            animation: arrive .22s ease-out both;
+        }
+        .toast strong { color: #ffcb95; }
+        .toast p { margin-top: 4px; }
+        .toast button { margin-inline-start: auto; }
+        @keyframes arrive {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes lift {
+            to { transform: translateY(-5px); }
+        }
         @media (max-width: 420px) {
             .btn-row > button { flex: 1 1 auto; }
             button.row-control { width: 33px; }
             .file-item { gap: 6px; }
         }
         @media (prefers-reduced-motion: reduce) {
-            .dropzone { transition: none; }
+            *, *::before, *::after { animation: none !important; transition: none !important; }
         }
     </style>
 </head>
@@ -161,7 +215,9 @@
     <main class="container">
         <header>
             <h1>PDF Merger</h1>
-            <p class="subtitle">Combine PDFs and images into one PDF. Your files stay in your browser.</p>
+            <p class="subtitle">Combine PDFs and images into one PDF. Your files stay in your browser.
+                <a href="https://github.com/ticibi/pdf-merger">Custom-built by ticibi</a>.
+            </p>
         </header>
         <section class="workspace" aria-label="Merge files">
             <div class="dropzone" id="dropzone">
@@ -186,6 +242,13 @@
             <p id="status" role="status" aria-atomic="true"></p>
         </section>
     </main>
+    <div class="toast" id="partialToast" hidden>
+        <div role="alert">
+            <strong>Partial PDF downloaded</strong>
+            <p class="hint" id="partialNotice"></p>
+        </div>
+        <button type="button" class="row-control" id="dismissToast" aria-label="Dismiss warning">×</button>
+    </div>
 
     <script>
         const pdfInput = document.getElementById('pdfInput');
@@ -199,11 +262,15 @@
         const browseBtn = document.getElementById('browseBtn');
         const emptyState = document.getElementById('emptyState');
         const orderHint = document.getElementById('orderHint');
+        const partialToast = document.getElementById('partialToast');
+        const partialNotice = document.getElementById('partialNotice');
+        const dismissToast = document.getElementById('dismissToast');
         const MAX_FILES = 10;
         const MAX_INPUT_BYTES = 50 * 1024 * 1024;
         const MERGE_TIMEOUT_MS = 30_000;
         let addingFiles = false;
         let activeMerge = null;
+        let reorderDrag = null;
 
         function isBusy() {
             return addingFiles || activeMerge !== null;
@@ -237,8 +304,28 @@
             return 'unknown';
         }
 
-        function isDuplicate(file) {
-            return items.some(it => it.file.name === file.name && it.file.size === file.size);
+        async function isDuplicate(file) {
+            const blockSize = 1024 * 1024;
+            for (const { file: existing } of items) {
+                if (existing.name !== file.name || existing.size !== file.size) continue;
+
+                let matches = true;
+                for (let offset = 0; offset < file.size; offset += blockSize) {
+                    const end = Math.min(file.size, offset + blockSize);
+                    const [first, second] = await Promise.all([
+                        file.slice(offset, end).arrayBuffer(),
+                        existing.slice(offset, end).arrayBuffer(),
+                    ]);
+                    const left = new Uint8Array(first);
+                    const right = new Uint8Array(second);
+                    if (left.length !== right.length || left.some((byte, index) => byte !== right[index])) {
+                        matches = false;
+                        break;
+                    }
+                }
+                if (matches) return true;
+            }
+            return false;
         }
 
         async function addFiles(fileArray) {
@@ -254,10 +341,6 @@
                         skipped.count++;
                         continue;
                     }
-                    if (isDuplicate(file)) {
-                        skipped.duplicate++;
-                        continue;
-                    }
                     if (totalBytes + file.size > MAX_INPUT_BYTES) {
                         skipped.size++;
                         continue;
@@ -266,6 +349,10 @@
                     let format;
                     try {
                         format = await sniffType(file);
+                        if (format !== 'unknown' && await isDuplicate(file)) {
+                            skipped.duplicate++;
+                            continue;
+                        }
                     } catch {
                         format = 'unknown';
                     }
@@ -290,6 +377,7 @@
         }
 
         function renderList() {
+            endReorderDrag();
             fileList.innerHTML = '';
             items.forEach((item, index) => {
                 const row = document.createElement('li');
@@ -333,7 +421,6 @@
                 row.appendChild(actions);
                 fileList.appendChild(row);
             });
-            addDragAndDropListeners();
             renderSummary();
             updateButtons();
         }
@@ -401,42 +488,102 @@
             }
         }
 
-        function addDragAndDropListeners() {
-            const rows = fileList.querySelectorAll('.file-item');
-            rows.forEach(row => {
-                row.addEventListener('dragstart', (e) => {
-                    if (isBusy()) { e.preventDefault(); return; }
-                    row.classList.add('dragging');
-                    e.dataTransfer.setData('text/plain', row.dataset.id);
-                    e.dataTransfer.effectAllowed = 'move';
-                });
-                row.addEventListener('dragend', () => {
-                    row.classList.remove('dragging');
-                    rows.forEach(r => r.classList.remove('drop-target'));
-                });
-                row.addEventListener('dragover', (e) => {
-                    e.preventDefault();
-                    row.classList.add('drop-target');
-                });
-                row.addEventListener('dragleave', () => {
-                    row.classList.remove('drop-target');
-                });
-                row.addEventListener('drop', (e) => {
-                    e.preventDefault();
-                    row.classList.remove('drop-target');
-                    if (isBusy()) return;
-                    const fromId = e.dataTransfer.getData('text/plain');
-                    const toId = row.dataset.id;
-                    if (fromId === toId) return;
-                    const fromIndex = items.findIndex(it => it.id === fromId);
-                    const toIndex = items.findIndex(it => it.id === toId);
-                    if (fromIndex === -1 || toIndex === -1) return;
-                    const [moved] = items.splice(fromIndex, 1);
-                    items.splice(toIndex, 0, moved);
-                    renderList();
-                });
-            });
+        function setReorderPreview(to) {
+            const drag = reorderDrag;
+            if (!drag || drag.to === to) return;
+            drag.to = to;
+            const source = drag.slots[drag.from];
+            const hasTarget = to !== null;
+            fileList.classList.toggle('reorder-preview', hasTarget);
+            source.row.classList.toggle('dragging', hasTarget);
+            for (const [index, slot] of drag.slots.entries()) {
+                let shift = 0;
+                if (hasTarget && index > drag.from && index <= to) shift = -drag.step;
+                if (hasTarget && index < drag.from && index >= to) shift = drag.step;
+                slot.row.style.setProperty('--row-shift', shift + 'px');
+            }
+            if (hasTarget) {
+                const slot = drag.slots[to];
+                const top = to > drag.from ? slot.top + slot.height - source.height : slot.top;
+                fileList.style.setProperty('--slot-top', top + 'px');
+                fileList.style.setProperty('--slot-height', source.height + 'px');
+            }
         }
+
+        function endReorderDrag() {
+            if (!reorderDrag) return;
+            setReorderPreview(null);
+            reorderDrag = null;
+        }
+
+        function dropIndex(clientY) {
+            const y = clientY - fileList.getBoundingClientRect().top;
+            const { slots } = reorderDrag;
+            // Use the stationary layout slots so moving rows cannot change the hit target.
+            const index = slots.findIndex((slot, i) => {
+                const next = slots[i + 1];
+                return !next || y < (slot.top + slot.height + next.top) / 2;
+            });
+            return index;
+        }
+
+        fileList.addEventListener('dragstart', (event) => {
+            const row = event.target.closest('.file-item');
+            if (!row || isBusy() || items.length < 2) {
+                event.preventDefault();
+                return;
+            }
+
+            endReorderDrag();
+            const slots = Array.from(fileList.children, row => ({
+                row, top: row.offsetTop, height: row.offsetHeight,
+            }));
+            const from = slots.findIndex(slot => slot.row === row);
+            const gap = slots[1].top - slots[0].top - slots[0].height;
+            reorderDrag = { slots, from, to: null, step: slots[from].height + gap };
+            event.dataTransfer.setData('text/plain', row.dataset.id);
+            event.dataTransfer.effectAllowed = 'move';
+        });
+
+        fileList.addEventListener('dragover', (event) => {
+            event.preventDefault();
+            if (!reorderDrag || isBusy()) {
+                event.dataTransfer.dropEffect = 'none';
+                return;
+            }
+            event.dataTransfer.dropEffect = 'move';
+            setReorderPreview(dropIndex(event.clientY));
+        });
+
+        fileList.addEventListener('dragleave', (event) => {
+            if (!reorderDrag || fileList.contains(event.relatedTarget)) return;
+            const bounds = fileList.getBoundingClientRect();
+            if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+                event.clientY < bounds.top || event.clientY >= bounds.bottom) setReorderPreview(null);
+        });
+
+        fileList.addEventListener('dragend', endReorderDrag);
+
+        fileList.addEventListener('drop', (event) => {
+            event.preventDefault();
+            if (!reorderDrag || isBusy()) return;
+            const { from } = reorderDrag;
+            const to = dropIndex(event.clientY);
+            endReorderDrag();
+            if (from === to) return;
+            const [moved] = items.splice(from, 1);
+            items.splice(to, 0, moved);
+            renderList();
+            const landed = fileList.children[to];
+            if (landed.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                landed.animate([
+                    { transform: 'translateY(-8px) scale(1.025)', borderColor: '#ffbc8b' },
+                    { transform: 'translateY(2px) scale(.984)', offset: .48 },
+                    { transform: 'translateY(0) scale(1)' },
+                ], { duration: 290, easing: 'ease-out' });
+            }
+            setStatus(moved.file.name + ' moved to position ' + (to + 1) + ' of ' + items.length + '.', '');
+        });
 
         browseBtn.addEventListener('click', () => {
             if (!isBusy()) pdfInput.click();
@@ -503,10 +650,16 @@
             if (activeMerge && finishMerge(activeMerge)) setStatus('Merge cancelled.', '');
         });
 
+        dismissToast.addEventListener('click', () => {
+            partialToast.hidden = true;
+            mergeBtn.focus();
+        });
+
         mergeBtn.addEventListener('click', () => {
             if (isBusy() || items.length === 0) return;
             let job;
             try {
+                partialToast.hidden = true;
                 const worker = new Worker('./merge-worker.js');
                 job = { worker, timeout: null };
                 activeMerge = job;
@@ -525,6 +678,12 @@
                         const message = 'Merged ' + data.succeeded + ' file(s).';
                         setStatus(data.failed.length ? message + ' Skipped: ' + data.failed.join(' · ') : message,
                             data.failed.length ? 'error' : 'ok');
+                        if (data.failed.length) {
+                            const count = data.failed.length;
+                            partialToast.hidden = false;
+                            partialNotice.textContent = count + (count === 1 ? ' file was' : ' files were') +
+                                ' skipped. Check the merge status for details.';
+                        }
                     } catch {
                         setStatus('Could not download the merged PDF.', 'error');
                     }
