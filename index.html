@@ -223,7 +223,7 @@
             <div class="dropzone" id="dropzone">
                 <span class="upload-icon" aria-hidden="true">↑</span>
                 <strong>Drop files here</strong>
-                <p class="hint" id="fileLimits">PDF, PNG, or JPEG · Up to 10 files and 50 MB total</p>
+                <p class="hint" id="fileLimits">PDF, PNG, or JPEG · Up to 15 files and 50 MB total</p>
                 <input type="file" id="pdfInput" accept="application/pdf,image/png,image/jpeg" multiple hidden>
                 <button type="button" id="browseBtn" aria-describedby="fileLimits">Choose files</button>
             </div>
@@ -265,7 +265,7 @@
         const partialToast = document.getElementById('partialToast');
         const partialNotice = document.getElementById('partialNotice');
         const dismissToast = document.getElementById('dismissToast');
-        const MAX_FILES = 10;
+        const MAX_FILES = 15;
         const MAX_INPUT_BYTES = 50 * 1024 * 1024;
         const MERGE_TIMEOUT_MS = 30_000;
         let addingFiles = false;
